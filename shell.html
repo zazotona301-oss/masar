@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+		<meta name="theme-color" content="#0d1a20">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+body {
+	color: #eaf6f8;
+	background: #0d1a20;
+	overflow: hidden;
+	touch-action: none;
+	-webkit-user-select: none;
+	user-select: none;
+	font-family: "Segoe UI", "Noto Kufi Arabic", "Droid Sans Arabic", system-ui, sans-serif;
+}
+#canvas { display: block; }
+#canvas:focus { outline: none; }
+#status {
+	position: fixed;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	gap: 18px;
+	background: radial-gradient(circle at 50% 30%, #1d3a44 0%, #0d1a20 65%, #081216 100%);
+	visibility: hidden;
+	z-index: 5;
+}
+#status-splash { display: none; }
+#title {
+	font-size: clamp(34px, 9vw, 72px);
+	font-weight: 700;
+	letter-spacing: 2px;
+	color: #cdf3ff;
+	text-shadow: 0 0 28px rgba(120, 220, 255, 0.45);
+}
+#sub {
+	font-size: clamp(14px, 3.6vw, 20px);
+	color: #9fc4cf;
+}
+#bar {
+	width: min(62vw, 420px);
+	height: 6px;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.12);
+	overflow: hidden;
+}
+#bar > i {
+	display: block;
+	height: 100%;
+	width: 0%;
+	background: linear-gradient(90deg, #6fe3ff, #b9f7d8);
+	transition: width 0.25s ease-out;
+}
+#pct { font-size: 13px; color: #7fa9b4; min-height: 16px; }
+#status-notice {
+	display: none;
+	background: #3a2028;
+	border: 1px solid #8e3b45;
+	border-radius: 12px;
+	color: #f0dede;
+	line-height: 1.5;
+	margin: 0 1.5rem;
+	padding: 14px 16px;
+	text-align: center;
+	max-width: 34rem;
+	z-index: 6;
+}
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+		<noscript>This game needs JavaScript.</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="$GODOT_SPLASH_CLASSES" src="$GODOT_SPLASH" alt="">
+			<div id="title">مَسار</div>
+			<div id="sub">جارٍ التحميل… أول مرة فقط، بعدها يفتح أسرع</div>
+			<div id="bar"><i></i></div>
+			<div id="pct"></div>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const barFill = document.querySelector('#bar > i');
+	const pctText = document.getElementById('pct');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) return;
+		if (mode === 'hidden') {
+			statusOverlay.style.opacity = '0';
+			statusOverlay.style.transition = 'opacity 0.45s ease-out';
+			setTimeout(() => statusOverlay.remove(), 500);
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) statusNotice.removeChild(statusNotice.lastChild);
+		text.split('\n').forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) setStatusNotice(err.message);
+		else if (typeof err === 'string') setStatusNotice(err);
+		else setStatusNotice('تعذّر تشغيل اللعبة على هذا المتصفح.');
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	function goFullscreen() {
+		const c = document.getElementById('canvas');
+		if (document.fullscreenElement) return;
+		const req = c.requestFullscreen || c.webkitRequestFullscreen;
+		if (req) { try { req.call(c); } catch (e) {} }
+	}
+	document.addEventListener('touchend', goFullscreen, { once: true });
+	document.addEventListener('click', goFullscreen, { once: true });
+
+	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+
+	if (missing.length !== 0) {
+		displayFailureNotice('هذا المتصفح لا يدعم WebGL2 المطلوب لتشغيل اللعبة.\nجرّب Chrome على أندرويد.');
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			onProgress: function (current, total) {
+				if (current > 0 && total > 0) {
+					const p = Math.min(100, Math.round((current / total) * 100));
+					barFill.style.width = p + '%';
+					pctText.textContent = p + '%';
+				} else {
+					barFill.style.width = '35%';
+					pctText.textContent = '';
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>

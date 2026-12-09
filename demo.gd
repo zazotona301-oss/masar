@@ -12,7 +12,7 @@ func _ready() -> void:
 	await get_tree().create_timer(0.4).timeout
 	var p = main.player
 	var man: Node3D = main.lost_man
-	var from: Vector3 = man.global_position + Vector3(1.5, 0.0, 4.4)
+	var from: Vector3 = man.global_position + Vector3(4.0, 0.0, 4.2)
 	p.position = Vector3(from.x, main.world.height_at(from.x, from.z) + 1.1, from.z)
 	var d: Vector3 = man.global_position - p.position
 	p.yaw = atan2(-d.x, -d.z)
@@ -27,7 +27,7 @@ func _process(dt: float) -> void:
 	if phase == 0:
 		var d: Vector3 = man.global_position - p.global_position
 		p.yaw = atan2(-d.x, -d.z)
-		if dist > 2.35:
+		if dist > 2.9:
 			p.input_dir = Vector2(0.0, -1.0)
 		else:
 			p.input_dir = Vector2.ZERO
@@ -49,7 +49,7 @@ func _process(dt: float) -> void:
 			phase = 3
 			wait = 0.0
 	elif phase == 3:
-		var target: Vector3 = main.world.road_point(13.0, 1.0)
+		var target: Vector3 = main.world.road_point(13.6, 3.0)
 		var flat := Vector3(target.x - p.global_position.x, 0.0, target.z - p.global_position.z)
 		var want := atan2(-flat.x, -flat.z)
 		p.yaw = lerp_angle(p.yaw, want, clampf(2.4 * dt, 0.0, 1.0))

@@ -30,7 +30,7 @@ jobs:
         run: |
           mkdir -p public
           ./Godot_v4.7.2-stable_linux.x86_64 --headless --path . --export-release "Web" public/index.html
-          cp data/trainings.json public/trainings.json
+          cp data/content.json public/content.json || true
           ls -la public
       - uses: actions/configure-pages@v5
         with:
@@ -71,22 +71,29 @@ jobs:
           cp ~/.config/godot/editor_settings-4.tres ~/.config/godot/editor_settings-4.7.tres
           keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore ~/.android/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
           sed -i "s#/home/sandbox/.android/debug.keystore#$HOME/.android/debug.keystore#g" export_presets.cfg
-      - name: Export apk
+      - name: Export apk and content pack
         run: |
           ./Godot_v4.7.2-stable_linux.x86_64 --headless --path . --import || true
           mkdir -p out
           ./Godot_v4.7.2-stable_linux.x86_64 --headless --path . --export-debug "Android" out/masar.apk
+          ./Godot_v4.7.2-stable_linux.x86_64 --headless --path . --export-pack "Content" out/masar_content.pck
           ls -l out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: masar-apk
-          path: out/*.apk
+          name: masar-build
+          path: out/*
           if-no-files-found: warn
       - name: Release
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v1 --yes || true
-          gh release create v1 out/masar.apk --title "Masar 0.1" --notes "اول نسخة قابلة للعب"
+          VER=$(python3 -c "import json;print(json.load(open('data/content.json'))['version'])")
+          TAG="v$VER"
+          FILES=""
+          for f in out/masar.apk out/masar_content.pck; do
+            if [ -f "$f" ]; then FILES="$FILES $f"; fi
+          done
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" $FILES --title "Masar $TAG" --notes "بناء تلقائي. الـ pck هو تحديث المحتوى اللي التطبيق بيحمّله من غير APK جديد."

@@ -1,20 +1,22 @@
 extends Node3D
 
-const MAP_SIZE := 150.0
-const GRID := 100
+const MAP_SIZE := 170.0
+const GRID := 112
+const ROAD_HALF := 4.8
 
 var cell := MAP_SIZE / float(GRID)
 var rng := RandomNumberGenerator.new()
 var canopy_mats: Array = []
 var trunk_mat: StandardMaterial3D
 var rock_mat: StandardMaterial3D
+var dry_mat: StandardMaterial3D
 var motes: Array = []
 var mote_root: Node3D
 var t := 0.0
 
 
 func _ready() -> void:
-	rng.seed = 4242
+	rng.seed = 9090
 	_make_materials()
 	_build_environment()
 	_build_terrain()
@@ -24,26 +26,31 @@ func _ready() -> void:
 	_build_motes()
 
 
+# --- road geometry -----------------------------------------------------------
+
+func path_x(z: float) -> float:
+	return sin((z - 4.0) * 0.055) * 3.4 + sin(z * 0.019 + 1.1) * 2.4
+
+
+func road_y(z: float) -> float:
+	return 1.4 - (22.0 - z) * 0.035 + sin(z * 0.085) * 0.30
+
+
 func height_at(x: float, z: float) -> float:
-	var h := 0.0
-	h += sin(x * 0.055) * cos(z * 0.045) * 1.6
-	h += sin(x * 0.14 + 1.7) * 0.45
-	h += cos(z * 0.1 - 0.4) * 0.6
-	var d_start := Vector2(x * 0.85, z - 15.0).length()
-	var flat := clampf(d_start / 11.0, 0.0, 1.0)
-	h *= lerpf(0.2, 1.0, flat)
-	var rt := (z + 12.0) / 4.2
-	h -= exp(-rt * rt) * 9.5
-	var hz := (z + 33.0) / 13.0
-	var hx := x / 19.0
-	h += exp(-(hz * hz + hx * hx)) * 7.0
-	return h
+	var d := absf(x - path_x(z))
+	var roll := sin(x * 0.07 + 0.4) * cos(z * 0.05) * 1.6 + sin(x * 0.19 + 2.0) * cos(z * 0.17) * 0.45
+	var side_h := road_y(z) + maxf(d - ROAD_HALF, 0.0) * 0.20 + roll
+	var k := clampf((d - ROAD_HALF) / 8.0, 0.0, 1.0)
+	k = k * k * (3.0 - 2.0 * k)
+	return lerpf(road_y(z), side_h, k)
 
 
-func ravine_factor(z: float) -> float:
-	var rt := (z + 12.0) / 4.2
-	return exp(-rt * rt)
+func road_point(z: float, dx: float = 0.0) -> Vector3:
+	var x := path_x(z) + dx
+	return Vector3(x, height_at(x, z), z)
 
+
+# --- materials and light -----------------------------------------------------
 
 func _make_materials() -> void:
 	trunk_mat = StandardMaterial3D.new()
@@ -61,20 +68,23 @@ func _make_materials() -> void:
 		m.roughness = 0.9
 		canopy_mats.append(m)
 	rock_mat = StandardMaterial3D.new()
-	rock_mat.albedo_color = Color(0.38, 0.38, 0.36)
+	rock_mat.albedo_color = Color(0.40, 0.39, 0.36)
 	rock_mat.roughness = 0.95
+	dry_mat = StandardMaterial3D.new()
+	dry_mat.albedo_color = Color(0.52, 0.45, 0.32)
+	dry_mat.roughness = 1.0
 
 
 func _build_environment() -> void:
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.29, 0.50, 0.74)
-	sm.sky_horizon_color = Color(0.97, 0.87, 0.74)
-	sm.sky_curve = 0.18
-	sm.ground_horizon_color = Color(0.84, 0.85, 0.78)
-	sm.ground_bottom_color = Color(0.30, 0.40, 0.32)
-	sm.sun_angle_max = 14.0
-	sm.sun_curve = 0.12
+	sm.sky_top_color = Color(0.26, 0.45, 0.70)
+	sm.sky_horizon_color = Color(0.95, 0.83, 0.68)
+	sm.sky_curve = 0.16
+	sm.ground_horizon_color = Color(0.80, 0.80, 0.72)
+	sm.ground_bottom_color = Color(0.28, 0.36, 0.28)
+	sm.sun_angle_max = 12.0
+	sm.sun_curve = 0.10
 	sm.sky_energy_multiplier = 0.85
 	sky.sky_material = sm
 
@@ -82,44 +92,46 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.45
+	env.ambient_light_energy = 0.42
 	env.tonemap_white = 3.0
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.72, 0.80, 0.86)
-	env.fog_density = 0.0022
-	env.fog_sky_affect = 0.35
+	env.fog_light_color = Color(0.74, 0.80, 0.85)
+	env.fog_density = 0.0016
+	env.fog_sky_affect = 0.3
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42.0, -38.0, 0.0)
-	sun.light_color = Color(1.0, 0.95, 0.86)
-	sun.light_energy = 1.1
+	sun.rotation_degrees = Vector3(-40.0, -52.0, 0.0)
+	sun.light_color = Color(1.0, 0.94, 0.84)
+	sun.light_energy = 1.15
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 45.0
+	sun.directional_shadow_max_distance = 42.0
 	add_child(sun)
 
 
+# --- terrain -----------------------------------------------------------------
+
 func _terrain_color(x: float, z: float, h: float) -> Color:
-	var base := Color(0.27, 0.44, 0.22)
-	var light := Color(0.42, 0.56, 0.26)
-	var dark := Color(0.17, 0.32, 0.17)
-	var rocky := Color(0.31, 0.29, 0.26)
+	var d := absf(x - path_x(z))
+	var base := Color(0.25, 0.42, 0.21)
+	var light := Color(0.40, 0.54, 0.25)
+	var dark := Color(0.15, 0.30, 0.16)
 	var n := sin(x * 0.31 + 1.2) * cos(z * 0.27) * 0.5 + 0.5
 	var n2 := sin(x * 0.07 - 0.6) * cos(z * 0.05 + 2.0) * 0.5 + 0.5
-	var c := base.lerp(light, clampf(h / 7.0, 0.0, 1.0) * 0.7 + n * 0.22)
+	var c := base.lerp(light, n * 0.5)
 	c = c.lerp(dark, n2 * 0.35)
-	var rav := ravine_factor(z)
-	c = c.lerp(rocky, clampf(rav * 1.6, 0.0, 1.0))
-	if h < -3.5:
-		c = c.lerp(Color(0.26, 0.30, 0.29), 0.5)
-	# worn path from the start clearing to the station
-	var path_w := 2.2
-	var on_path := clampf(1.0 - absf(x) / path_w, 0.0, 1.0)
-	if z > -4.0 and z < 20.0:
-		c = c.lerp(Color(0.47, 0.42, 0.31), on_path * 0.55)
+	if h > 4.0:
+		c = c.lerp(Color(0.34, 0.33, 0.29), clampf((h - 4.0) / 8.0, 0.0, 0.7))
+	# worn dirt road
+	var on_path := clampf(1.0 - (d - 2.2) / 2.6, 0.0, 1.0)
+	if on_path > 0.0:
+		c = c.lerp(Color(0.56, 0.47, 0.33), on_path * 0.95)
+	# dry dust near the last stretch
+	if z < -20.0:
+		c = c.lerp(Color(0.48, 0.44, 0.32), clampf((-20.0 - z) / 30.0, 0.0, 0.35))
 	return c
 
 
@@ -141,12 +153,12 @@ func _build_terrain() -> void:
 			var a := j * n + i
 			var b := a + 1
 			var c := a + n
-			var d := c + 1
+			var dd := c + 1
 			st.add_index(a)
 			st.add_index(b)
 			st.add_index(c)
 			st.add_index(b)
-			st.add_index(d)
+			st.add_index(dd)
 			st.add_index(c)
 	st.generate_normals()
 	var mesh := st.commit()
@@ -204,27 +216,25 @@ func _add_tree(pos: Vector3, s: float) -> void:
 func _build_trees() -> void:
 	var tries := 0
 	var placed := 0
-	while placed < 54 and tries < 400:
+	while placed < 70 and tries < 900:
 		tries += 1
-		var ang := rng.randf() * TAU
-		var rad := lerpf(16.0, 70.0, sqrt(rng.randf()))
-		var x := cos(ang) * rad
-		var z := sin(ang) * rad + 2.0
-		if absf(x) < 6.0 and z > -22.0 and z < 22.0:
-			continue
-		if z < -24.0 and absf(x) < 10.0:
+		var z := rng.randf_range(-70.0, 40.0)
+		var d := lerpf(8.5, 42.0, sqrt(rng.randf()))
+		var side := 1.0 if rng.randf() < 0.5 else -1.0
+		var x := path_x(z) + side * d
+		if absf(x) > MAP_SIZE * 0.46:
 			continue
 		_add_tree(Vector3(x, height_at(x, z) - 0.15, z), rng.randf_range(0.8, 1.6))
 		placed += 1
 
 
 func _build_rocks() -> void:
-	for i in 26:
-		var ang := rng.randf() * TAU
-		var rad := lerpf(8.0, 55.0, sqrt(rng.randf()))
-		var x := cos(ang) * rad
-		var z := sin(ang) * rad + 2.0
-		if absf(x) < 3.0 and z > -10.0 and z < 18.0:
+	for i in 34:
+		var z := rng.randf_range(-60.0, 34.0)
+		var d := lerpf(6.0, 30.0, sqrt(rng.randf()))
+		var side := 1.0 if rng.randf() < 0.5 else -1.0
+		var x := path_x(z) + side * d
+		if absf(x) > MAP_SIZE * 0.46:
 			continue
 		var r := MeshInstance3D.new()
 		var sm := SphereMesh.new()
@@ -256,15 +266,14 @@ func _build_grass() -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = tuft
-	var count := 4200
 	var transforms: Array = []
 	var colors: Array = []
-	for i in count:
-		var ang := rng.randf() * TAU
-		var rad := lerpf(3.0, 52.0, sqrt(rng.randf()))
-		var x := cos(ang) * rad
-		var z := sin(ang) * rad + 2.0
-		if ravine_factor(z) > 0.35:
+	for i in 5200:
+		var z := rng.randf_range(-64.0, 36.0)
+		var d := lerpf(3.4, 34.0, sqrt(rng.randf()))
+		var side := 1.0 if rng.randf() < 0.5 else -1.0
+		var x := path_x(z) + side * d
+		if absf(x) > MAP_SIZE * 0.46:
 			continue
 		var y := height_at(x, z)
 		var s := rng.randf_range(0.7, 1.5)
@@ -296,18 +305,18 @@ func _build_motes() -> void:
 	var sm := SphereMesh.new()
 	sm.radial_segments = 6
 	sm.rings = 4
-	sm.radius = 0.055
-	sm.height = 0.11
-	for i in 40:
+	sm.radius = 0.05
+	sm.height = 0.10
+	for i in 44:
 		var m := MeshInstance3D.new()
 		m.mesh = sm
 		m.material_override = mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var ang := rng.randf() * TAU
-		var rad := lerpf(3.0, 26.0, sqrt(rng.randf()))
-		var x := cos(ang) * rad
-		var z := sin(ang) * rad + 6.0
-		var y := height_at(x, z) + rng.randf_range(0.6, 3.2)
+		var z := rng.randf_range(-46.0, 24.0)
+		var d := lerpf(2.0, 14.0, sqrt(rng.randf()))
+		var side := 1.0 if rng.randf() < 0.5 else -1.0
+		var x := path_x(z) + side * d
+		var y := height_at(x, z) + rng.randf_range(0.6, 3.0)
 		m.position = Vector3(x, y, z)
 		mote_root.add_child(m)
 		motes.append({"node": m, "base": m.position, "phase": rng.randf() * TAU, "amp": rng.randf_range(0.15, 0.5)})

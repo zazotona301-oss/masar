@@ -3,7 +3,7 @@ extends CharacterBody3D
 var speed := 4.6
 var gravity := 22.0
 var yaw := 0.0
-var pitch := 0.18
+var pitch := 0.26
 var input_dir := Vector2.ZERO
 var look_pending := Vector2.ZERO
 var enabled := true
@@ -15,7 +15,7 @@ var idle_t := 0.0
 const HEAD_H := 1.62
 const MODEL_SCALE := 1.0
 const MODEL_YAW := 3.14159265
-const CAM_DIST := 5.2
+const CAM_DIST := 5.4
 const CAM_HEIGHT := 2.10
 
 var pivot: Node3D
@@ -28,6 +28,18 @@ var body_mesh: MeshInstance3D
 var anim: AnimationPlayer = null
 var walk_anim := ""
 var idle_anim := ""
+var speed_mul := 1.0
+var can_run := false
+var running := false
+var carrying := false
+var lantern: Node3D
+var lantern_light: OmniLight3D
+var lantern_glass: MeshInstance3D
+var light_raise := 0.0
+var light_target := 0.0
+var light_energy := 1.15
+var light_range := 7.5
+var carry_anchor: Node3D
 
 
 func _ready() -> void:
@@ -40,11 +52,12 @@ func _ready() -> void:
 	col.position = Vector3(0.0, 0.83, 0.0)
 	add_child(col)
 	_build_avatar()
+	_build_lantern()
 	pivot = Node3D.new()
 	pivot.position = Vector3(0.0, CAM_HEIGHT, 0.0)
 	add_child(pivot)
 	cam = Camera3D.new()
-	cam.position = Vector3(0.0, 0.0, CAM_DIST)
+	cam.position = Vector3(0.62, 0.0, CAM_DIST)
 	cam.fov = 66.0
 	cam.near = 0.05
 	cam.far = 400.0
@@ -168,6 +181,61 @@ func _build_avatar() -> void:
 	leg_r = _limb(avatar, Vector3(0.20, 0.62, 0.20), Vector3(0.0, -0.30, 0.0), cloth_dark.darkened(0.18), Vector3(0.14, 0.66, 0.0))
 
 
+func _build_lantern() -> void:
+	lantern = Node3D.new()
+	lantern.name = "Lantern"
+	lantern.position = Vector3(0.40, 1.06, -0.20)
+	avatar.add_child(lantern)
+	var glass := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radial_segments = 8
+	sm.rings = 5
+	sm.radius = 0.105
+	sm.height = 0.21
+	glass.mesh = sm
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.albedo_color = Color(1.0, 0.80, 0.45)
+	gm.emission_enabled = true
+	gm.emission = Color(1.0, 0.78, 0.42)
+	gm.emission_energy_multiplier = 2.6
+	glass.material_override = gm
+	lantern.add_child(glass)
+	lantern_glass = glass
+	var cap := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.05
+	cm.bottom_radius = 0.09
+	cm.height = 0.07
+	cm.radial_segments = 8
+	cm.rings = 1
+	cap.mesh = cm
+	cap.position = Vector3(0, 0.14, 0)
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color(0.28, 0.22, 0.16)
+	wm.roughness = 0.9
+	cap.material_override = wm
+	lantern.add_child(cap)
+	lantern_light = OmniLight3D.new()
+	lantern_light.light_color = Color(1.0, 0.82, 0.58)
+	lantern_light.light_energy = light_energy
+	lantern_light.omni_range = light_range
+	lantern_light.omni_attenuation = 1.6
+	lantern_light.shadow_enabled = false
+	lantern.add_child(lantern_light)
+	carry_anchor = Node3D.new()
+	carry_anchor.position = Vector3(0.0, 1.30, 0.34)
+	avatar.add_child(carry_anchor)
+
+
+func set_light(energy: float, rng: float) -> void:
+	light_energy = energy
+	light_range = rng
+	if lantern_light != null:
+		lantern_light.light_energy = energy
+		lantern_light.omni_range = rng
+
+
 func add_look(delta: Vector2) -> void:
 	look_pending += delta
 
@@ -202,8 +270,13 @@ func _physics_process(dt: float) -> void:
 		pitch = clampf(pitch + look_pending.y * 0.0022, -0.35, 0.95)
 		look_pending = Vector2.ZERO
 
+	var spd := speed * speed_mul
+	running = false
+	if can_run and wish.length() > 0.97 and wish.length() > 0.0:
+		running = true
+		spd *= 1.6
 	var b := Basis(Vector3.UP, yaw)
-	var target := b * Vector3(wish.x, 0.0, wish.y) * speed
+	var target := b * Vector3(wish.x, 0.0, wish.y) * spd
 	var k := clampf(10.0 * dt, 0.0, 1.0)
 	velocity.x = lerpf(velocity.x, target.x, k)
 	velocity.z = lerpf(velocity.z, target.z, k)
@@ -215,7 +288,14 @@ func _physics_process(dt: float) -> void:
 	rotation.y = yaw
 
 	pivot.rotation.x = -pitch
-	cam.position = Vector3(0.0, 0.0, CAM_DIST)
+	cam.position = Vector3(0.62, 0.0, CAM_DIST)
+
+	light_raise = move_toward(light_raise, light_target, dt * 3.2)
+	if lantern != null:
+		var lo := Vector3(0.40, 1.02, -0.18)
+		var hi := Vector3(0.20, 1.86, -0.42)
+		lantern.position = lo.lerp(hi, light_raise)
+		lantern.rotation.x = -0.5 * light_raise
 
 	var sp := Vector2(velocity.x, velocity.z).length()
 	var moving := sp > 0.35 and is_on_floor()

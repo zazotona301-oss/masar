@@ -211,6 +211,7 @@ func _make_button(text: String) -> Button:
 	b.add_theme_stylebox_override("pressed", _btn_style(Color(0.30, 0.50, 0.58, 1.0)))
 	b.add_theme_stylebox_override("focus", _btn_style(Color(0.16, 0.28, 0.34, 0.95)))
 	b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return b
 
 

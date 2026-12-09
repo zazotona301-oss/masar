@@ -125,8 +125,11 @@ func _build_texts() -> void:
 	intro_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	intro_lbl.add_theme_font_size_override("font_size", 40)
 	intro_lbl.add_theme_color_override("font_color", Color(1, 1, 1))
-	intro_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
-	intro_lbl.add_theme_constant_override("shadow_offset_y", 2)
+	intro_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.07, 0.11, 0.92))
+	intro_lbl.add_theme_constant_override("outline_size", 14)
+	intro_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	intro_lbl.add_theme_constant_override("shadow_offset_y", 3)
+	intro_lbl.add_theme_constant_override("shadow_outline_size", 8)
 	intro_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	intro_lbl.offset_left = -400.0
 	intro_lbl.offset_right = 400.0
@@ -138,10 +141,13 @@ func _build_texts() -> void:
 	hint_lbl = Label.new()
 	hint_lbl.theme = theme_res
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint_lbl.add_theme_font_size_override("font_size", 22)
-	hint_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
-	hint_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
-	hint_lbl.add_theme_constant_override("shadow_offset_y", 2)
+	hint_lbl.add_theme_font_size_override("font_size", 24)
+	hint_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 1))
+	hint_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.07, 0.11, 0.92))
+	hint_lbl.add_theme_constant_override("outline_size", 10)
+	hint_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	hint_lbl.add_theme_constant_override("shadow_offset_y", 3)
+	hint_lbl.add_theme_constant_override("shadow_outline_size", 6)
 	hint_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	hint_lbl.offset_left = -560.0
 	hint_lbl.offset_right = 560.0

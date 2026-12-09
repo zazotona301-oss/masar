@@ -1,0 +1,92 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack project
+        run: unzip -o masar-source.zip -d .
+      - name: Install Godot
+        run: |
+          curl -sSL -o g.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q g.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          mkdir -p ~/.local/share/godot/export_templates/4.7.2.stable
+          curl -sSL -o t.tpz https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          unzip -q t.tpz -d tmpl
+          cp tmpl/templates/* ~/.local/share/godot/export_templates/4.7.2.stable/
+          ./Godot_v4.7.2-stable_linux.x86_64 --headless --path . --import || true
+      - name: Export web
+        run: |
+          mkdir -p public
+          ./Godot_v4.7.2-stable_linux.x86_64 --headless --path . --export-release "Web" public/index.html
+          cp data/trainings.json public/trainings.json
+          ls -la public
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+  deploy:
+    needs: web
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+  apk:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack project
+        run: unzip -o masar-source.zip -d .
+      - name: Install Godot
+        run: |
+          curl -sSL -o g.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q g.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          mkdir -p ~/.local/share/godot/export_templates/4.7.2.stable
+          curl -sSL -o t.tpz https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          unzip -q t.tpz -d tmpl
+          cp tmpl/templates/* ~/.local/share/godot/export_templates/4.7.2.stable/
+      - name: Android sdk settings
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          mkdir -p ~/.config/godot ~/.android
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\n' "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.tres
+          cp ~/.config/godot/editor_settings-4.tres ~/.config/godot/editor_settings-4.7.tres
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore ~/.android/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          sed -i "s#/home/sandbox/.android/debug.keystore#$HOME/.android/debug.keystore#g" export_presets.cfg
+      - name: Export apk
+        run: |
+          ./Godot_v4.7.2-stable_linux.x86_64 --headless --path . --import || true
+          mkdir -p out
+          ./Godot_v4.7.2-stable_linux.x86_64 --headless --path . --export-debug "Android" out/masar.apk
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: masar-apk
+          path: out/*.apk
+          if-no-files-found: warn
+      - name: Release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete v1 --yes || true
+          gh release create v1 out/masar.apk --title "Masar 0.1" --notes "اول نسخة قابلة للعب"

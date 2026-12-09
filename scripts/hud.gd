@@ -161,7 +161,9 @@ func _build_texts() -> void:
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner.add_theme_font_size_override("font_size", 34)
 	banner.add_theme_color_override("font_color", Color(0.75, 0.98, 1.0))
-	banner.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	banner.add_theme_color_override("font_outline_color", Color(0.02, 0.06, 0.10, 0.92))
+	banner.add_theme_constant_override("outline_size", 10)
+	banner.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	banner.add_theme_constant_override("shadow_offset_y", 2)
 	banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	banner.offset_left = -600.0

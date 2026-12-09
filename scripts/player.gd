@@ -3,33 +3,136 @@ extends CharacterBody3D
 var speed := 4.6
 var gravity := 22.0
 var yaw := 0.0
-var pitch := -0.06
+var pitch := 0.18
 var input_dir := Vector2.ZERO
 var look_pending := Vector2.ZERO
 var enabled := true
 var cam: Camera3D
 var use_touch := false
-var bob_t := 0.0
-const EYE := 0.68
+var walk_t := 0.0
+var idle_t := 0.0
+
+const HEAD_H := 1.62
+const CAM_DIST := 5.2
+const CAM_HEIGHT := 2.10
+
+var pivot: Node3D
+var avatar: Node3D
+var leg_l: Node3D
+var leg_r: Node3D
+var arm_l: Node3D
+var arm_r: Node3D
+var body_mesh: MeshInstance3D
 
 
 func _ready() -> void:
 	use_touch = DisplayServer.is_touchscreen_available()
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
-	cap.radius = 0.35
-	cap.height = 1.7
+	cap.radius = 0.34
+	cap.height = 1.65
 	col.shape = cap
+	col.position = Vector3(0.0, 0.83, 0.0)
 	add_child(col)
+	_build_avatar()
+	pivot = Node3D.new()
+	pivot.position = Vector3(0.0, CAM_HEIGHT, 0.0)
+	add_child(pivot)
 	cam = Camera3D.new()
-	cam.position = Vector3(0.0, EYE, 0.0)
-	cam.fov = 72.0
+	cam.position = Vector3(0.0, 0.0, CAM_DIST)
+	cam.fov = 66.0
 	cam.near = 0.05
 	cam.far = 400.0
 	cam.current = true
-	add_child(cam)
+	pivot.add_child(cam)
 	up_direction = Vector3.UP
 	floor_snap_length = 0.5
+
+
+func _mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 1.0
+	m.metallic = 0.0
+	return m
+
+
+func _limb(parent: Node3D, size: Vector3, offset: Vector3, color: Color, at: Vector3) -> Node3D:
+	var p := Node3D.new()
+	p.position = at
+	parent.add_child(p)
+	var mi := MeshInstance3D.new()
+	var bm := CapsuleMesh.new()
+	bm.radius = size.x * 0.5
+	bm.height = size.y
+	bm.radial_segments = 10
+	bm.rings = 4
+	mi.mesh = bm
+	mi.material_override = _mat(color)
+	mi.position = offset
+	p.add_child(mi)
+	return p
+
+
+func _build_avatar() -> void:
+	avatar = Node3D.new()
+	avatar.name = "Avatar"
+	add_child(avatar)
+
+	var skin := Color(0.96, 0.87, 0.76)
+	var cloth := Color(0.55, 0.78, 0.92)
+	var cloth_dark := Color(0.40, 0.62, 0.80)
+	var hair := Color(0.35, 0.27, 0.24)
+
+	body_mesh = MeshInstance3D.new()
+	var cap_mesh := CapsuleMesh.new()
+	cap_mesh.radius = 0.27
+	cap_mesh.height = 0.92
+	body_mesh.mesh = cap_mesh
+	body_mesh.material_override = _mat(cloth)
+	body_mesh.position = Vector3(0.0, 1.02, 0.0)
+	avatar.add_child(body_mesh)
+
+	var skirt := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.26
+	cone.bottom_radius = 0.36
+	cone.height = 0.42
+	skirt.mesh = cone
+	skirt.material_override = _mat(cloth_dark)
+	skirt.position = Vector3(0.0, 0.72, 0.0)
+	avatar.add_child(skirt)
+
+	var head := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 0.235
+	sph.height = 0.47
+	head.mesh = sph
+	head.material_override = _mat(skin)
+	head.position = Vector3(0.0, HEAD_H, 0.0)
+	avatar.add_child(head)
+
+	var hair_mesh := MeshInstance3D.new()
+	var hs := SphereMesh.new()
+	hs.radius = 0.245
+	hs.height = 0.30
+	hair_mesh.mesh = hs
+	hair_mesh.material_override = _mat(hair)
+	hair_mesh.position = Vector3(0.0, HEAD_H + 0.10, -0.02)
+	avatar.add_child(hair_mesh)
+
+	var nose := MeshInstance3D.new()
+	var nb := BoxMesh.new()
+	nb.size = Vector3(0.06, 0.05, 0.06)
+	nose.mesh = nb
+	nose.material_override = _mat(skin.darkened(0.08))
+	nose.position = Vector3(0.0, HEAD_H - 0.02, -0.23)
+	avatar.add_child(nose)
+
+	arm_l = _limb(avatar, Vector3(0.17, 0.52, 0.17), Vector3(0.0, -0.24, 0.0), cloth, Vector3(-0.32, 1.33, 0.0))
+	arm_r = _limb(avatar, Vector3(0.17, 0.52, 0.17), Vector3(0.0, -0.24, 0.0), cloth, Vector3(0.32, 1.33, 0.0))
+	leg_l = _limb(avatar, Vector3(0.20, 0.62, 0.20), Vector3(0.0, -0.30, 0.0), cloth_dark.darkened(0.18), Vector3(-0.14, 0.66, 0.0))
+	leg_r = _limb(avatar, Vector3(0.20, 0.62, 0.20), Vector3(0.0, -0.30, 0.0), cloth_dark.darkened(0.18), Vector3(0.14, 0.66, 0.0))
 
 
 func add_look(delta: Vector2) -> void:
@@ -63,7 +166,7 @@ func _physics_process(dt: float) -> void:
 
 	if look_pending.length_squared() > 0.0:
 		yaw -= look_pending.x * 0.0026
-		pitch = clampf(pitch - look_pending.y * 0.0026, -1.1, 1.05)
+		pitch = clampf(pitch + look_pending.y * 0.0022, -0.35, 0.95)
 		look_pending = Vector2.ZERO
 
 	var b := Basis(Vector3.UP, yaw)
@@ -77,11 +180,28 @@ func _physics_process(dt: float) -> void:
 		velocity.y -= gravity * dt
 	move_and_slide()
 	rotation.y = yaw
-	cam.rotation.x = pitch
+
+	pivot.rotation.x = -pitch
+	cam.position = Vector3(0.0, 0.0, CAM_DIST)
 
 	var sp := Vector2(velocity.x, velocity.z).length()
-	if sp > 0.4 and is_on_floor():
-		bob_t += dt * sp * 2.4
-		cam.position.y = EYE + sin(bob_t) * 0.035
+	var moving := sp > 0.35 and is_on_floor()
+	if moving:
+		walk_t += dt * (3.2 + sp * 1.1)
+		var amp: float = clampf(sp / speed, 0.0, 1.2) * 0.62
+		var s := sin(walk_t)
+		leg_l.rotation.x = s * amp
+		leg_r.rotation.x = -s * amp
+		arm_l.rotation.x = -s * amp * 0.85
+		arm_r.rotation.x = s * amp * 0.85
+		avatar.position.y = absf(s) * 0.05
+		body_mesh.rotation.z = sin(walk_t) * 0.03
 	else:
-		cam.position.y = lerpf(cam.position.y, EYE, 0.08)
+		idle_t += dt
+		var breathe := sin(idle_t * 1.7) * 0.022
+		leg_l.rotation.x = lerpf(leg_l.rotation.x, 0.0, 0.12)
+		leg_r.rotation.x = lerpf(leg_r.rotation.x, 0.0, 0.12)
+		arm_l.rotation.x = lerpf(arm_l.rotation.x, breathe * 0.5, 0.12)
+		arm_r.rotation.x = lerpf(arm_r.rotation.x, -breathe * 0.5, 0.12)
+		avatar.position.y = lerpf(avatar.position.y, breathe, 0.15)
+		body_mesh.rotation.z = lerpf(body_mesh.rotation.z, 0.0, 0.1)

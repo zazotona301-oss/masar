@@ -13,6 +13,8 @@ var walk_t := 0.0
 var idle_t := 0.0
 
 const HEAD_H := 1.62
+const MODEL_SCALE := 1.0
+const MODEL_YAW := 3.14159265
 const CAM_DIST := 5.2
 const CAM_HEIGHT := 2.10
 
@@ -23,6 +25,9 @@ var leg_r: Node3D
 var arm_l: Node3D
 var arm_r: Node3D
 var body_mesh: MeshInstance3D
+var anim: AnimationPlayer = null
+var walk_anim := ""
+var idle_anim := ""
 
 
 func _ready() -> void:
@@ -78,6 +83,34 @@ func _build_avatar() -> void:
 	avatar = Node3D.new()
 	avatar.name = "Avatar"
 	add_child(avatar)
+	var path := "res://assets/models/remy.fbx"
+	if ResourceLoader.exists(path):
+		var ps = load(path)
+		if ps != null:
+			var inst: Node3D = ps.instantiate()
+			inst.scale = Vector3(MODEL_SCALE, MODEL_SCALE, MODEL_SCALE)
+			inst.rotation.y = MODEL_YAW
+			avatar.add_child(inst)
+			anim = inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if anim != null:
+				var best := ""
+				var lst := anim.get_animation_list()
+				for a in lst:
+					if String(a).to_lower().contains("walk"):
+						best = a
+						break
+				if best == "":
+					for a in lst:
+						if String(a).to_lower().contains("mixamo"):
+							best = a
+							break
+				if best == "" and lst.size() > 0:
+					best = lst[lst.size() - 1]
+				walk_anim = best
+				if walk_anim != "":
+					anim.play(walk_anim, 0.2)
+					anim.speed_scale = 1.0
+			return
 
 	var skin := Color(0.96, 0.87, 0.76)
 	var cloth := Color(0.55, 0.78, 0.92)
@@ -186,6 +219,16 @@ func _physics_process(dt: float) -> void:
 
 	var sp := Vector2(velocity.x, velocity.z).length()
 	var moving := sp > 0.35 and is_on_floor()
+	if anim != null:
+		if moving:
+			if walk_anim != "" and not anim.is_playing():
+				anim.play(walk_anim, 0.2)
+			anim.speed_scale = clampf(sp / 3.2, 0.6, 1.5)
+		else:
+			if walk_anim != "" and anim.is_playing():
+				anim.pause()
+				anim.seek(0.0, true)
+		return
 	if moving:
 		walk_t += dt * (3.2 + sp * 1.1)
 		var amp: float = clampf(sp / speed, 0.0, 1.2) * 0.62

@@ -41,7 +41,9 @@ var bridge_mat: StandardMaterial3D
 var bridge_col: CollisionShape3D
 var goal_tree: Node3D
 var goal_mats: Array = []
-const STATION_Z := [12.0, 4.0, -4.0]
+var station_z: Array = []
+var last_stage := 0
+const STAGE_NUM := ["١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩", "١٠"]
 var t := 0.0
 
 
@@ -83,14 +85,14 @@ func _process(dt: float) -> void:
 			var nd: Dictionary = station_nodes[i]
 			var root: Node3D = nd["root"]
 			var d: float = player.global_position.distance_to(root.global_position + Vector3(0.0, 1.0, 0.0))
-			if d < 3.6:
+			if d < 2.6:
 				_open_station(i)
 				break
 	if player != null and player.position.y < -6.0:
 		player.position = Vector3(0.0, world.height_at(0.0, 16.0) + 1.1, 16.0)
 		player.velocity = Vector3.ZERO
 		hud.show_hint("سقطت في الوادي. رجعت إلى البداية.", 3.0)
-	if player != null and solved and not reached_end and player.position.z < -21.0:
+	if player != null and solved and not reached_end and player.position.z < -33.0:
 		reached_end = true
 		player.enabled = false
 		var end_txt := "عبرت الوادي. أول مهارة حقيقية صارت معك."
@@ -145,6 +147,7 @@ func _apply_data(d: Dictionary) -> void:
 	stations_data = stations
 	if stations.size() > 0:
 		station = stations[0]
+	_rebuild_stations()
 	if station_nodes.size() > 0:
 		var nd0: Dictionary = station_nodes[0]
 		var r0: MeshInstance3D = nd0["ring"]
@@ -157,15 +160,34 @@ func _apply_data(d: Dictionary) -> void:
 
 
 func _build_stations() -> void:
-	for i in STATION_Z.size():
+	station_z.clear()
+	for i in stations_data.size():
+		var sd: Dictionary = stations_data[i]
+		station_z.append(float(sd.get("z", 13.0 - float(i) * 3.3)))
+	for i in station_z.size():
 		_build_one_station(i)
 
 
+func _rebuild_stations() -> void:
+	for nd in station_nodes:
+		var r: Node3D = nd["root"]
+		if r != null and is_instance_valid(r):
+			remove_child(r)
+			r.queue_free()
+	station_nodes.clear()
+	solved_flags.clear()
+	active = 0
+	solved = false
+	last_stage = 0
+	_build_stations()
+
+
 func _build_one_station(idx: int) -> void:
-	var z: float = float(STATION_Z[idx])
-	var y: float = world.height_at(0.0, z)
+	var z: float = float(station_z[idx])
+	var x: float = float(stations_data[idx].get("x", 0.0))
+	var y: float = world.height_at(x, z)
 	station_root = Node3D.new()
-	station_root.position = Vector3(0.0, y, z)
+	station_root.position = Vector3(x, y, z)
 	add_child(station_root)
 
 	var ped := MeshInstance3D.new()
@@ -228,6 +250,11 @@ func _open_station(idx: int) -> void:
 	station = stations_data[idx]
 	if station.is_empty():
 		return
+	var st := int(station.get("stage", 1))
+	if st != last_stage:
+		last_stage = st
+		var idx_txt: int = clampi(st - 1, 0, STAGE_NUM.size() - 1)
+		hud.show_banner("المرحلة %s: %s" % [STAGE_NUM[idx_txt], str(station.get("stage_title", ""))])
 	busy = true
 	player.enabled = false
 	player.input_dir = Vector2.ZERO
@@ -243,9 +270,14 @@ func _on_choice(i: int) -> void:
 	if correct and not bool(solved_flags[active]):
 		solved_flags[active] = true
 		_light_station(active)
+		var u: Dictionary = station.get("unlock", {})
+		if str(u.get("message", "")) != "":
+			hud.show_banner(str(u.get("message", "")))
+		if bool(u.get("bridge", false)):
+			_open_bridge()
 		if active >= stations_data.size() - 1:
 			solved = true
-			_unlock()
+			_finish()
 		else:
 			_advance(active + 1)
 	hud.show_outcome(ch, station, correct)
@@ -281,11 +313,7 @@ func _on_continue() -> void:
 	player.enabled = true
 
 
-func _unlock() -> void:
-	var u: Dictionary = station.get("unlock", {})
-	var msg := str(u.get("message", "انفتح الطريق"))
-	var detail := str(u.get("detail", ""))
-	hud.show_banner(msg)
+func _open_bridge() -> void:
 	if bridge != null:
 		bridge.visible = true
 		if bridge_col != null:
@@ -293,6 +321,11 @@ func _unlock() -> void:
 		var tw := create_tween()
 		tw.tween_property(bridge_mat, "albedo_color:a", 0.72, 1.2)
 		tw.parallel().tween_property(bridge_mat, "emission_energy_multiplier", 1.3, 1.2)
+
+
+func _finish() -> void:
+	var u: Dictionary = station.get("unlock", {})
+	var detail := str(u.get("detail", ""))
 	for m in goal_mats:
 		var mat: StandardMaterial3D = m
 		var tw2 := create_tween()
@@ -370,7 +403,7 @@ func _build_bridge() -> void:
 
 func _build_goal() -> void:
 	var gx := 0.0
-	var gz := -30.0
+	var gz := -36.0
 	var gy: float = world.height_at(gx, gz)
 	goal_tree = Node3D.new()
 	goal_tree.position = Vector3(gx, gy, gz)

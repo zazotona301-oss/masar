@@ -288,7 +288,15 @@ func _physics_process(dt: float) -> void:
 	rotation.y = yaw
 
 	pivot.rotation.x = -pitch
-	cam.position = Vector3(0.62, 0.0, CAM_DIST)
+	var want := Vector3(0.62, 0.0, CAM_DIST)
+	var space := get_world_3d().direct_space_state
+	var origin: Vector3 = pivot.global_position
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + pivot.global_transform.basis * want, 0xFFFFFFFF, [get_rid()])
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty():
+		var d: float = origin.distance_to(hit["position"]) - 0.3
+		want = want.normalized() * clampf(d, 0.9, CAM_DIST)
+	cam.position = want
 
 	light_raise = move_toward(light_raise, light_target, dt * 3.2)
 	if lantern != null:

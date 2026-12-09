@@ -369,20 +369,22 @@ func _build_m4() -> void:
 	well.position = w
 	add_child(well)
 
+	# the three of them sit along the roadside facing the path, spread out in a
+	# row and in different poses so all three read from the road at once
 	var specs := [
-		{"dx": -3.4, "skin": Color(0.66, 0.48, 0.34), "cloth": Color(0.34, 0.40, 0.44)},
-		{"dx": -0.4, "skin": Color(0.52, 0.36, 0.26), "cloth": Color(0.46, 0.40, 0.30)},
-		{"dx": 2.4, "skin": Color(0.72, 0.56, 0.42), "cloth": Color(0.40, 0.34, 0.42)},
+		{"dx": -3.6, "dz": -1.6, "pose": "sit", "skin": Color(0.66, 0.48, 0.34), "cloth": Color(0.34, 0.40, 0.44)},
+		{"dx": -1.2, "dz": 1.4, "pose": "stand", "skin": Color(0.52, 0.36, 0.26), "cloth": Color(0.46, 0.40, 0.30)},
+		{"dx": 3.2, "dz": -0.2, "pose": "sit", "skin": Color(0.72, 0.56, 0.42), "cloth": Color(0.40, 0.34, 0.42)},
 	]
 	for i in specs.size():
 		var sp: Dictionary = specs[i]
 		var n: Node3D = _npc({
-			"pose": "sit", "skin": sp["skin"], "cloth": sp["cloth"],
+			"pose": sp["pose"], "skin": sp["skin"], "cloth": sp["cloth"],
 			"dark": (sp["cloth"] as Color).darkened(0.25), "speed": 1.6,
 		})
-		var pos: Vector3 = world.road_point(Z_M4 + float(i % 2) * 0.9, float(sp["dx"]))
+		var pos: Vector3 = world.road_point(Z_M4 + float(sp["dz"]), float(sp["dx"]))
 		n.position = pos
-		n.rotation.y = PI
+		n.rotation.y = PI * 0.92 + float(i) * 0.2
 		travelers.append(n)
 
 	# two full skins hanging on the belt, one on each hip, so the player can see
@@ -523,14 +525,33 @@ func _rescue(which: int) -> void:
 # --- the dark pass ----------------------------------------------------------
 
 func _build_pass() -> void:
-	for i in 3:
-		var z: float = Z_PASS - 2.0 + float(i) * 2.0
+	# boulders piled along both sides of the narrow pass, not flat walls
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9917
+	var rock_a := Props.mat(Color(0.34, 0.33, 0.31))
+	var rock_b := Props.mat(Color(0.29, 0.28, 0.26))
+	for i in 4:
+		var z: float = Z_PASS - 3.0 + float(i) * 2.2
 		var x: float = world.path_x(z)
-		var left: MeshInstance3D = Props.box(Vector3(2.4, 5.6, 6.0), Vector3(x - 5.4, world.height_at(x - 5.4, z) + 2.6, z), Props.mat(Color(0.32, 0.31, 0.29)))
-		add_child(left)
-		var right: MeshInstance3D = Props.box(Vector3(2.4, 5.6, 6.0), Vector3(x + 5.4, world.height_at(x + 5.4, z) + 2.6, z), Props.mat(Color(0.30, 0.29, 0.27)))
-		add_child(right)
-		var fog: MeshInstance3D = Props.box(Vector3(7.0, 5.0, 3.2), Vector3(x, world.height_at(x, z) + 2.2, z), Props.alpha_mat(Color(0.02, 0.02, 0.03), 0.52))
+		for side in [-1.0, 1.0]:
+			var bx: float = x + 7.2 * side
+			for k in 5:
+				var ox: float = rng.randf_range(-1.5, 1.5)
+				var oz: float = rng.randf_range(-2.2, 2.2)
+				var r: float = rng.randf_range(0.9, 1.9)
+				var h: float = rng.randf_range(2.0, 4.6)
+				var base: float = world.height_at(bx + ox, z + oz)
+				var rock: MeshInstance3D = Props.sph(r, Vector3(bx + ox, base + h * 0.42, z + oz), rock_a if k % 2 == 0 else rock_b, 9)
+				rock.scale = Vector3(1.05, h / (r * 2.0), 0.95)
+				rock.rotation = Vector3(rng.randf_range(-0.18, 0.18), rng.randf_range(0.0, TAU), rng.randf_range(-0.18, 0.18))
+				add_child(rock)
+				# a couple of fallen stones at the foot of each pile
+				if k < 2:
+					var s2: float = rng.randf_range(0.3, 0.6)
+					var st: MeshInstance3D = Props.sph(s2, Vector3(bx + ox + rng.randf_range(-1.4, 1.4), base + s2 * 0.6, z + oz + rng.randf_range(-1.4, 1.4)), rock_b, 7)
+					st.scale = Vector3(1.2, 0.8, 1.1)
+					add_child(st)
+		var fog: MeshInstance3D = Props.box(Vector3(9.5, 6.4, 4.2), Vector3(x, world.height_at(x, z) + 2.6, z), Props.alpha_mat(Color(0.05, 0.05, 0.07), 0.52))
 		fog.set_meta("mat", fog.material_override)
 		add_child(fog)
 		pass_fogs.append(fog)

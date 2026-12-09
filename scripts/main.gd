@@ -120,7 +120,7 @@ func _load_data() -> void:
 	var url := "trainings.json"
 	var base = JavaScriptBridge.eval("document.baseURI", true)
 	if base != null:
-		url = str(base) + "trainings.json"
+		url = str(base) + "trainings.json?t=" + str(int(Time.get_unix_time_from_system()))
 	var req := HTTPRequest.new()
 	req.timeout = 8.0
 	add_child(req)

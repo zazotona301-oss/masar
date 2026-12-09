@@ -95,5 +95,8 @@ jobs:
           for f in out/masar.apk out/masar_content.pck; do
             if [ -f "$f" ]; then FILES="$FILES $f"; fi
           done
-          gh release delete "$TAG" --yes --cleanup-tag || true
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::الإصدار $TAG موجود بالفعل. زوّد version في data/content.json عشان التغيير يطلع في إصدار جديد؛ الإصدارات المنشورة مبتتكتبش فوق بعض."
+            exit 1
+          fi
           gh release create "$TAG" $FILES --title "Masar $TAG" --notes "بناء تلقائي. الـ pck هو تحديث المحتوى اللي التطبيق بيحمّله من غير APK جديد."

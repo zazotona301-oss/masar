@@ -26,6 +26,10 @@ var player: CharacterBody3D
 var hud: CanvasLayer
 var data: Dictionary = {}
 var station: Dictionary = {}
+var stations_data: Array = []
+var station_nodes: Array = []
+var solved_flags: Array = []
+var active := 0
 var solved := false
 var busy := false
 var reached_end := false
@@ -37,7 +41,7 @@ var bridge_mat: StandardMaterial3D
 var bridge_col: CollisionShape3D
 var goal_tree: Node3D
 var goal_mats: Array = []
-var station_pos := Vector3(0.0, 0.0, 2.0)
+const STATION_Z := [12.0, 4.0, -4.0]
 var t := 0.0
 
 
@@ -59,7 +63,7 @@ func _ready() -> void:
 	hud.choice_made.connect(_on_choice)
 	hud.continue_pressed.connect(_on_continue)
 
-	_build_station()
+	_build_stations()
 	_build_bridge()
 	_build_goal()
 	_load_data()
@@ -72,10 +76,16 @@ func _process(dt: float) -> void:
 	if crystal != null:
 		crystal.position.y = 1.55 + sin(t * 1.4) * 0.12
 		crystal.rotation.y += dt * 0.9
-	if player != null and not solved and not busy and station_root != null:
-		var d: float = player.global_position.distance_to(station_root.global_position + Vector3(0.0, 1.0, 0.0))
-		if d < 3.8:
-			_open_station()
+	if player != null and not busy:
+		for i in station_nodes.size():
+			if bool(solved_flags[i]):
+				continue
+			var nd: Dictionary = station_nodes[i]
+			var root: Node3D = nd["root"]
+			var d: float = player.global_position.distance_to(root.global_position + Vector3(0.0, 1.0, 0.0))
+			if d < 3.6:
+				_open_station(i)
+				break
 	if player != null and player.position.y < -6.0:
 		player.position = Vector3(0.0, world.height_at(0.0, 16.0) + 1.1, 16.0)
 		player.velocity = Vector3.ZERO
@@ -132,8 +142,13 @@ func _on_data(result: int, code: int, _headers: PackedStringArray, body: PackedB
 func _apply_data(d: Dictionary) -> void:
 	data = d
 	var stations: Array = d.get("stations", [])
+	stations_data = stations
 	if stations.size() > 0:
 		station = stations[0]
+	if station_nodes.size() > 0:
+		var nd0: Dictionary = station_nodes[0]
+		var r0: MeshInstance3D = nd0["ring"]
+		r0.visible = true
 	var g: Dictionary = d.get("game", {})
 	var intro := str(g.get("intro", ""))
 	if intro != "":
@@ -141,10 +156,16 @@ func _apply_data(d: Dictionary) -> void:
 	hud.show_hint("اسحب على الشاشة للنظر · العصا للحركة · اقترب من الحجر المتوهج", 7.0)
 
 
-func _build_station() -> void:
-	var y: float = world.height_at(station_pos.x, station_pos.z)
+func _build_stations() -> void:
+	for i in STATION_Z.size():
+		_build_one_station(i)
+
+
+func _build_one_station(idx: int) -> void:
+	var z: float = float(STATION_Z[idx])
+	var y: float = world.height_at(0.0, z)
 	station_root = Node3D.new()
-	station_root.position = Vector3(station_pos.x, y, station_pos.z)
+	station_root.position = Vector3(0.0, y, z)
 	add_child(station_root)
 
 	var ped := MeshInstance3D.new()
@@ -193,9 +214,18 @@ func _build_station() -> void:
 	rm.emission_energy_multiplier = 2.2
 	ring.material_override = rm
 	station_root.add_child(ring)
+	station_nodes.append({"root": station_root, "ring": ring, "crystal": crystal})
+	solved_flags.append(false)
+	if idx > 0:
+		ring.visible = false
+		cxm.emission_energy_multiplier = 0.35
 
 
-func _open_station() -> void:
+func _open_station(idx: int) -> void:
+	if idx < 0 or idx >= stations_data.size():
+		return
+	active = idx
+	station = stations_data[idx]
 	if station.is_empty():
 		return
 	busy = true
@@ -210,10 +240,39 @@ func _on_choice(i: int) -> void:
 		return
 	var ch: Dictionary = choices[i]
 	var correct := bool(ch.get("correct", false))
-	if correct:
-		solved = true
-		_unlock()
+	if correct and not bool(solved_flags[active]):
+		solved_flags[active] = true
+		_light_station(active)
+		if active >= stations_data.size() - 1:
+			solved = true
+			_unlock()
+		else:
+			_advance(active + 1)
 	hud.show_outcome(ch, station, correct)
+
+
+func _light_station(idx: int) -> void:
+	if idx < 0 or idx >= station_nodes.size():
+		return
+	var nd: Dictionary = station_nodes[idx]
+	var cr: MeshInstance3D = nd["crystal"]
+	if cr != null and cr.material_override != null:
+		var m: StandardMaterial3D = cr.material_override
+		var tw := create_tween()
+		tw.tween_property(m, "emission_energy_multiplier", 4.5, 0.8)
+
+
+func _advance(idx: int) -> void:
+	if idx >= station_nodes.size():
+		return
+	var nd: Dictionary = station_nodes[idx]
+	var r: MeshInstance3D = nd["ring"]
+	r.visible = true
+	var cr: MeshInstance3D = nd["crystal"]
+	if cr != null and cr.material_override != null:
+		var m: StandardMaterial3D = cr.material_override
+		var tw := create_tween()
+		tw.tween_property(m, "emission_energy_multiplier", 2.6, 1.0)
 
 
 func _on_continue() -> void:

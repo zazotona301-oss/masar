@@ -4,6 +4,7 @@ extends Node3D
 # no external dependencies.
 
 var world: Node3D = null
+var ground_lock := false
 var speed := 1.9
 var pose := "stand"
 var skin_col := Color(0.78, 0.60, 0.46)
@@ -211,7 +212,7 @@ func _process(dt: float) -> void:
 				has_target = false
 	else:
 		walking = false
-	if world != null:
+	if world != null and not ground_lock:
 		var y: float = world.height_at(global_position.x, global_position.z)
 		global_position.y = y
 

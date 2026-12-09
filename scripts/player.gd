@@ -224,7 +224,7 @@ func _build_lantern() -> void:
 	lantern_light.shadow_enabled = false
 	lantern.add_child(lantern_light)
 	carry_anchor = Node3D.new()
-	carry_anchor.position = Vector3(0.0, 1.30, 0.34)
+	carry_anchor.position = Vector3(0.0, 1.70, 0.50)
 	avatar.add_child(carry_anchor)
 
 

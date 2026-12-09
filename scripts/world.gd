@@ -36,13 +36,30 @@ func road_y(z: float) -> float:
 	return 1.4 - (22.0 - z) * 0.035 + sin(z * 0.085) * 0.30
 
 
+const BASIN_Z := -36.0
+const BASIN_DX := 7.6
+const BASIN_RX := 5.8
+const BASIN_RZ := 7.4
+const BASIN_DEPTH := 0.85
+
+
 func height_at(x: float, z: float) -> float:
 	var d := absf(x - path_x(z))
 	var roll := sin(x * 0.07 + 0.4) * cos(z * 0.05) * 1.6 + sin(x * 0.19 + 2.0) * cos(z * 0.17) * 0.45
 	var side_h := road_y(z) + maxf(d - ROAD_HALF, 0.0) * 0.20 + roll
 	var k := clampf((d - ROAD_HALF) / 8.0, 0.0, 1.0)
 	k = k * k * (3.0 - 2.0 * k)
-	return lerpf(road_y(z), side_h, k)
+	var h := lerpf(road_y(z), side_h, k)
+	# a shallow basin holds the pool by the pass, so the water sits in a shore
+	# instead of lying on top of the ground
+	var bx: float = x - (path_x(BASIN_Z) + BASIN_DX)
+	var bz: float = z - BASIN_Z
+	var e: float = sqrt((bx / BASIN_RX) * (bx / BASIN_RX) + (bz / BASIN_RZ) * (bz / BASIN_RZ))
+	if e < 1.0:
+		var t: float = 1.0 - e
+		t = t * t * (3.0 - 2.0 * t)
+		h -= t * BASIN_DEPTH
+	return h
 
 
 func road_point(z: float, dx: float = 0.0) -> Vector3:

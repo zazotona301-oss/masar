@@ -214,9 +214,9 @@ func _tick_m2(dt: float) -> void:
 func _pick_sack() -> void:
 	carrying = true
 	sack.reparent(player.carry_anchor, false)
-	sack.position = Vector3(0.0, -0.12, 0.02)
-	sack.rotation = Vector3(0.0, 0.0, 0.0)
-	sack.scale = Vector3(0.55, 0.55, 0.55)
+	sack.position = Vector3(0.0, -0.06, 0.0)
+	sack.rotation = Vector3(-0.10, 0.0, 0.0)
+	sack.scale = Vector3(0.92, 0.98, 0.92)
 	player.carrying = true
 	player.speed_mul = 0.55
 	porter.pose = "stand"
@@ -385,10 +385,13 @@ func _build_m4() -> void:
 		n.rotation.y = PI
 		travelers.append(n)
 
+	# two full skins hanging on the belt, one on each hip, so the player can see
+	# how many he still carries
 	for i in 2:
 		var s: Node3D = Props.waterskin()
-		s.scale = Vector3(0.7, 0.7, 0.7)
-		s.position = Vector3(-0.30 + float(i) * 0.60, 1.02, 0.10)
+		s.scale = Vector3(1.05, 1.05, 1.05)
+		s.position = Vector3(-0.50 + float(i) * 1.00, 1.86, 0.32)
+		s.rotation = Vector3(0.0, 0.0, deg_to_rad(16.0) * (1.0 - float(i) * 2.0))
 		player.avatar.add_child(s)
 		belt_skins.append(s)
 
@@ -420,7 +423,13 @@ func _give_water() -> void:
 	skins -= 1
 	if belt_skins.size() > 0:
 		var s: Node3D = belt_skins.pop_back()
-		s.visible = false
+		# the skin leaves the belt in front of the player's eyes, so what is left
+		# on the belt always matches how many he can still hand over
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(s, "position", s.position + Vector3(0.0, 0.55, 0.25), 0.40)
+		tw.tween_property(s, "scale", Vector3(0.05, 0.05, 0.05), 0.40)
+		tw.chain().tween_callback(func() -> void: s.visible = false)
 	var tr: Node3D = travelers[i]
 	tr.hold(Props.waterskin())
 	watered.append(i)
@@ -447,22 +456,27 @@ func _build_m5() -> void:
 	beam_node.rotation.y = 0.35
 	add_child(beam_node)
 
-	# a child on a rock across the water
+	# the pool sits in the basin, a hand's depth above its floor
+	water = Props.water_plane(7.5, 12.0)
+	var wm: MeshInstance3D = water.get_meta("mesh")
+	var pool_x: float = world.path_x(Z_M5) + 7.6
+	var water_y: float = world.height_at(pool_x, Z_M5) + 0.35
+	wm.position = Vector3(pool_x, water_y, Z_M5)
+	add_child(water)
+	water_level = wm.position.y
+
+	# a child on a rock standing in the water
 	var cp: Vector3 = world.road_point(Z_M5 + 0.6, 7.6)
-	var rock: MeshInstance3D = Props.cyl(1.05, 1.35, 2.4, cp + Vector3(0, 0.3, 0), Props.mat(Color(0.36, 0.35, 0.32)), 9)
+	var rock_top: float = water_y + 0.55
+	var rock: MeshInstance3D = Props.cyl(0.95, 1.25, 1.6, Vector3(cp.x, rock_top - 0.80, cp.z), Props.mat(Color(0.36, 0.35, 0.32)), 9)
 	add_child(rock)
 	child = _npc({
 		"pose": "sit", "skin": Color(0.74, 0.58, 0.45),
 		"cloth": Color(0.40, 0.48, 0.52), "dark": Color(0.30, 0.36, 0.40),
 		"hair": Color(0.20, 0.16, 0.14), "speed": 2.0,
 	})
-	child.position = cp + Vector3(0, 1.55, 0)
-
-	water = Props.water_plane(7.5, 12.0)
-	var wm: MeshInstance3D = water.get_meta("mesh")
-	wm.position = Vector3(world.path_x(Z_M5) + 7.6, world.height_at(world.path_x(Z_M5) + 7.6, Z_M5) - 0.75, Z_M5)
-	add_child(water)
-	water_level = wm.position.y
+	child.ground_lock = true
+	child.position = Vector3(cp.x, rock_top, cp.z)
 
 
 func _tick_m5(dt: float) -> void:
